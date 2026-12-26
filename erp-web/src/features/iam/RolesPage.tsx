@@ -77,20 +77,26 @@ export function RolesPage({ client, permitted, canManage = false, canConfigureSc
   const writeAlert = writeError && <Alert type="error" showIcon title={writeError.message} description={writeError instanceof ApiError && writeError.status === 409 ? '关闭后重新打开角色以读取最新版本；不会覆盖他人修改。' : '失败时保留表单与幂等键，可再次提交。'} />;
   if (!permitted) return <Alert type="warning" showIcon title="没有角色查询权限" description="请联系管理员申请访问权限。" />;
   return <section aria-labelledby="roles-title">
-    <Flex justify="space-between" align="center" gap={16}>
+    <Flex wrap="wrap" justify="space-between" align="center" gap={16}>
       <div><Typography.Title id="roles-title" level={2}>角色目录</Typography.Title><Typography.Paragraph type="secondary">维护当前租户的普通角色与功能权限。</Typography.Paragraph></div>
       <Space><Button aria-label="刷新角色" onClick={() => setRevision(v => v + 1)} loading={loading}>刷新角色</Button>
         {canManage && <Button type="primary" disabled={pending} onClick={() => { command.current = undefined; setWriteError(undefined); setCreating(true); }}>新建角色</Button>}</Space>
     </Flex>
-    <Input.Search aria-label="搜索角色" placeholder="按编码或名称查询" maxLength={128} onSearch={q => { setPage(1); setQuery(q); }} style={{ maxWidth: 360, marginBottom: 16 }} />
+    <Flex className="role-search" align="center" gap={12} wrap="wrap">
+      <Input.Search allowClear aria-label="搜索角色" placeholder="按编码或名称查询" maxLength={128} onSearch={q => { setPage(1); setQuery(q); }} style={{ maxWidth: 360 }} />
+      <Typography.Text type="secondary" role="status">
+        {loading ? '正在查询…' : !error && <>{query && <>“{query}” 匹配 </>}共 {total} 个角色</>}
+      </Typography.Text>
+    </Flex>
     {error ? <Alert type="error" showIcon title={error.message} description={error instanceof ApiError && error.traceId ? `关联编号：${error.traceId}` : '请检查连接或重试。'}
       action={error instanceof ApiError && error.status === 401 ? <Button href="/login">重新登录</Button> : undefined} />
-      : <Table<Role> rowKey="id" loading={loading} dataSource={rows} pagination={{ current: page, pageSize: 20, total, onChange: setPage, showSizeChanger: false }} scroll={{ x: 780 }}
-        locale={{ emptyText: <Empty description="当前租户暂无角色" /> }} columns={[
-          { title: '角色名称', dataIndex: 'name' }, { title: '角色编码', dataIndex: 'code' },
-          { title: '数据范围', render: (_, r) => <Tag className="scope-tag">{r.scopeState === 'UNCONFIGURED' ? '范围待配置' : scopeLabels[r.scope?.type ?? ''] ?? '未知范围'}</Tag> },
-          { title: '状态', render: (_, r) => <Space><Tag>{r.enabled ? '启用' : '停用'}</Tag>{r.protected && <Tag color="gold">受保护</Tag>}</Space> },
-          { title: '操作', render: (_, r) => canManage && !r.protected ? <Button aria-label={`管理角色 ${r.code}`} disabled={pending} onClick={() => void edit(r)}>管理</Button> : '只读' },
+      : <Table<Role> rowKey="id" loading={loading} dataSource={rows} pagination={{ current: page, pageSize: 20, total, onChange: setPage, showSizeChanger: false }} scroll={{ x: 920 }}
+        locale={{ emptyText: <Empty description={query ? '没有匹配的角色，请修改或清空搜索条件' : '当前租户暂无角色'} /> }} columns={[
+          { title: '角色名称', dataIndex: 'name', rowScope: 'row' }, { title: '角色编码', dataIndex: 'code', className: 'role-code' },
+          { title: '数据范围', render: (_, r) => <Tag color={r.scopeState === 'UNCONFIGURED' ? 'warning' : 'blue'}>{r.scopeState === 'UNCONFIGURED' ? '范围待配置' : scopeLabels[r.scope?.type ?? ''] ?? '未知范围'}</Tag> },
+          { title: '状态', render: (_, r) => <Space><Tag color={r.enabled ? 'success' : 'default'}>{r.enabled ? '启用' : '停用'}</Tag></Space> },
+          { title: '保护状态', render: (_, r) => r.protected ? <Tag color="gold">受保护</Tag> : '普通' },
+          { title: '操作', fixed: 'right', width: 96, render: (_, r) => canManage && !r.protected ? <Button aria-label={`管理角色 ${r.code}`} disabled={pending} onClick={() => void edit(r)}>管理</Button> : '只读' },
         ]} />}
     <Modal title="新建普通角色" open={creating} footer={null} closable={!pending} maskClosable={false} onCancel={() => { if (!pending) setCreating(false); }}>
       {writeAlert}<Form name="role-create" form={createForm} layout="vertical" disabled={pending} onFinish={v => void save('/api/v1/iam/roles', 'POST', { code: v.code, name: v.name })}>

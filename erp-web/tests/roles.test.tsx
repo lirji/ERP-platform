@@ -61,3 +61,12 @@ it('requires a nonempty company scope before submitting its command', async () =
   await user.click(screen.getByRole('button', { name: '保存数据范围' }));
   await waitFor(() => expect(client.command).toHaveBeenCalledWith('/api/v1/iam/roles/21/data-scope', 'PUT', { expectedVersion: '0', scope: { type: 'SPECIFIED_COMPANY', orgIds: [], companyIds: ['300'], warehouseMode: 'NONE', warehouseIds: [] } }, expect.any(String)));
 });
+
+it('distinguishes a filtered empty page from an empty tenant', async () => {
+  const client = { command: vi.fn(), get: vi.fn().mockResolvedValue({ ...page, list: [], total: 0 }) };
+  render(<RolesPage client={client} permitted />);
+  expect(await screen.findByText('当前租户暂无角色')).toBeVisible();
+  await userEvent.type(screen.getByPlaceholderText('按编码或名称查询'), 'reader{Enter}');
+  expect(await screen.findByText(/没有匹配的角色/)).toBeVisible();
+  expect(screen.queryByText('当前租户暂无角色')).not.toBeInTheDocument();
+});

@@ -10,4 +10,18 @@ body { margin: 0; background: #eef1f5; }
 @media (max-width: 800px) { .workbench > .ant-layout-sider { display: none; } .content { margin: 12px; padding: 16px; } }
 
 .header > .ant-flex { height: 100%; }
-.scope-tag { color: #fff; background: #374151; border-color: #374151; }
+.workbench .ant-layout-sider { border-inline-end: 1px solid #e4e9f1; }
+.brand { display: flex; gap: 12px; align-items: baseline; color: #1e49ae; }
+.brand span { margin: 0; }
+.content { border: 1px solid #e0e6ef; border-radius: 12px; box-shadow: 0 3px 12px #162e5108; }
+.content #roles-title { font-size: 24px; margin: 0 0 4px; }
+.content .ant-typography { overflow-wrap: anywhere; }
+.role-search { margin: 16px 0; padding: 14px; background: #f6f8fc; border-radius: 8px; }
+.role-code { font-family: ui-monospace, monospace; color: #445473; }
+.content .ant-table-cell { overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .workbench .header { padding: 12px; height: auto; line-height: 1.5; }
+  .header .ant-flex { flex-wrap: wrap; }
+  .header .ant-typography { overflow-wrap: anywhere; }
+  .content .ant-table-cell { padding: 12px 8px; }
+}
