@@ -25,3 +25,15 @@ body { margin: 0; background: #eef1f5; }
   .header .ant-typography { overflow-wrap: anywhere; }
   .content .ant-table-cell { padding: 12px 8px; }
 }
+
+.role-editor .ant-drawer-title, .role-editor .ant-select-selection-item { overflow-wrap: anywhere; }
+.role-context { display: flex; flex-wrap: wrap; gap: 6px 16px; background: #eff5ff; color: #254470; padding: 14px; border-radius: 8px; overflow-wrap: anywhere; }
+.role-context strong { margin-right: auto; }
+.role-context [role=status] { flex-basis: 100%; font-size: 13px; }
+.role-editor .ant-form { padding: 4px 0 20px; border-bottom: 1px solid #e9edf4; }
+.role-editor .ant-form-item { margin-bottom: 16px; }
+.role-editor h4.ant-typography { margin-top: 20px; font-size: 16px; }
+@media (max-width: 600px) {
+  .role-editor .ant-drawer-body { padding: 16px; }
+  .role-editor .ant-btn, .content .ant-btn { min-height: 40px; }
+}

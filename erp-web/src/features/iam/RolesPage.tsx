@@ -19,6 +19,27 @@ export function RolesPage({ client, permitted, canManage = false, canConfigureSc
   const [rows, setRows] = useState<Role[]>([]); const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1); const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true); const [error, setError] = useState<Error>();
+  const [dirtyGroups, setDirtyGroups] = useState<string[]>([]);
+  const [dialogs, dialogContext] = Modal.useModal();
+  function changed(group: string) {
+    setDirtyGroups(groups => groups.includes(group) ? groups : [...groups, group]);
+  }
+  function closeEditor() {
+    if (pending) return;
+    const close = () => {
+      setDirtyGroups([]);
+      setCreating(false);
+      setSelected(undefined);
+      createForm.resetFields();
+      setWriteError(undefined);
+    };
+    if (!dirtyGroups.length) return close();
+    dialogs.confirm({
+      title: '放弃未保存的角色修改？',
+      content: dirtyGroups.join('、'),
+      okText: '放弃修改', cancelText: '继续编辑', okButtonProps: { danger: true }, onOk: close,
+    });
+  }
   const [revision, setRevision] = useState(0); const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Role>(); const [catalog, setCatalog] = useState<Permission[]>([]);
   const [orgOptions, setOrgOptions] = useState<{ value: string; label: string; type: string }[]>([]);
@@ -65,8 +86,10 @@ export function RolesPage({ client, permitted, canManage = false, canConfigureSc
       const role = await client.command<Role>(path, method, body, command.current.key);
       if (!validRole(role)) throw new Error('响应格式错误');
       command.current = undefined; setRevision(v => v + 1);
-      if (creating) { setCreating(false); createForm.resetFields(); }
+      if (creating) { setDirtyGroups([]); setCreating(false); createForm.resetFields(); }
       else {
+        const savedGroup = path.endsWith('/permissions') ? '功能权限' : path.endsWith('/data-scope') ? '数据范围' : '基本信息';
+        setDirtyGroups(groups => groups.filter(group => group !== savedGroup));
         setSelected(role);
         if (path.endsWith('/permissions')) permissionForm.setFieldsValue({ permissions: role.permissions });
         else if (path.endsWith('/data-scope')) scopeForm.setFieldsValue(role.scope);
@@ -77,6 +100,7 @@ export function RolesPage({ client, permitted, canManage = false, canConfigureSc
   const writeAlert = writeError && <Alert type="error" showIcon title={writeError.message} description={writeError instanceof ApiError && writeError.status === 409 ? '关闭后重新打开角色以读取最新版本；不会覆盖他人修改。' : '失败时保留表单与幂等键，可再次提交。'} />;
   if (!permitted) return <Alert type="warning" showIcon title="没有角色查询权限" description="请联系管理员申请访问权限。" />;
   return <section aria-labelledby="roles-title">
+    {dialogContext}
     <Flex wrap="wrap" justify="space-between" align="center" gap={16}>
       <div><Typography.Title id="roles-title" level={2}>角色目录</Typography.Title><Typography.Paragraph type="secondary">维护当前租户的普通角色与功能权限。</Typography.Paragraph></div>
       <Space><Button aria-label="刷新角色" onClick={() => setRevision(v => v + 1)} loading={loading}>刷新角色</Button>
@@ -98,34 +122,40 @@ export function RolesPage({ client, permitted, canManage = false, canConfigureSc
           { title: '保护状态', render: (_, r) => r.protected ? <Tag color="gold">受保护</Tag> : '普通' },
           { title: '操作', fixed: 'right', width: 96, render: (_, r) => canManage && !r.protected ? <Button aria-label={`管理角色 ${r.code}`} disabled={pending} onClick={() => void edit(r)}>管理</Button> : '只读' },
         ]} />}
-    <Modal title="新建普通角色" open={creating} footer={null} closable={!pending} maskClosable={false} onCancel={() => { if (!pending) setCreating(false); }}>
-      {writeAlert}<Form name="role-create" form={createForm} layout="vertical" disabled={pending} onFinish={v => void save('/api/v1/iam/roles', 'POST', { code: v.code, name: v.name })}>
+    <Modal title="新建普通角色" open={creating} footer={null} closable={!pending} mask={{ closable: false }} onCancel={closeEditor}>
+      {writeAlert}<Form name="role-create" scrollToFirstError={true} onValuesChange={() => changed('新建角色')} form={createForm} layout="vertical" disabled={pending} onFinish={v => void save('/api/v1/iam/roles', 'POST', { code: v.code, name: v.name })}>
         <Form.Item label="角色编码" name="code" rules={[{ required: true, whitespace: true, max: 64 }]}><Input maxLength={64} /></Form.Item>
         <Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, max: 128 }]}><Input maxLength={128} /></Form.Item>
         <Typography.Paragraph type="secondary">初始无功能权限，数据范围为仅本人，仓库范围为空。</Typography.Paragraph>
         <Button type="primary" htmlType="submit" loading={pending}>创建角色</Button>
       </Form>
     </Modal>
-    <Drawer title={selected ? `管理角色 · ${selected.code}` : '管理角色'} open={!!selected} size={520} closable={!pending} maskClosable={false} onClose={() => { if (!pending) setSelected(undefined); }}>
+    <Drawer title={selected ? `管理角色 · ${selected.code}` : '管理角色'} open={!!selected} size={520} closable={!pending} mask={{ closable: false }} className="role-editor" onClose={closeEditor}>
       {writeAlert}{selected && <>
-        <Form name="role-metadata" form={metadataForm} layout="vertical" disabled={pending} onFinish={v => void save(`/api/v1/iam/roles/${selected.id}`, 'PUT', { expectedVersion: selected.version, name: v.name, enabled: v.enabled })}>
+        <div className="role-context">
+          <strong>{selected.name}</strong>
+          <span>版本 {selected.version}</span>
+          <div role="status">{dirtyGroups.length ? `未保存：${dirtyGroups.join('、')}` : '基本信息、功能权限和数据范围分别保存。'}</div>
+        </div>
+        <Typography.Title level={4}>基本信息</Typography.Title>
+        <Form name="role-metadata" scrollToFirstError={true} onValuesChange={() => changed('基本信息')} form={metadataForm} layout="vertical" disabled={pending} onFinish={v => void save(`/api/v1/iam/roles/${selected.id}`, 'PUT', { expectedVersion: selected.version, name: v.name, enabled: v.enabled })}>
           <Form.Item label="角色名称" name="name" rules={[{ required: true, whitespace: true, max: 128 }]}><Input maxLength={128} /></Form.Item>
           <Form.Item label="启用角色" name="enabled" valuePropName="checked"><Switch /></Form.Item>
           <Button htmlType="submit" loading={pending}>保存基本信息</Button>
         </Form>
         <Typography.Title level={4}>功能权限</Typography.Title>
-        <Form name="role-permissions" form={permissionForm} layout="vertical" disabled={pending} onFinish={v => void save(`/api/v1/iam/roles/${selected.id}/permissions`, 'PUT', { expectedVersion: selected.version, permissions: v.permissions ?? [] })}>
-          <Form.Item label="可用权限" name="permissions"><Select mode="multiple" optionFilterProp="label" options={catalog.map(p => ({ value: p.code, label: `${p.group} · ${p.label}` }))} /></Form.Item>
+        <Form name="role-permissions" scrollToFirstError={true} onValuesChange={() => changed('功能权限')} form={permissionForm} layout="vertical" disabled={pending} onFinish={v => void save(`/api/v1/iam/roles/${selected.id}/permissions`, 'PUT', { expectedVersion: selected.version, permissions: v.permissions ?? [] })}>
+          <Form.Item label="可用权限" name="permissions"><Select mode="multiple" maxTagCount="responsive" showSearch={{ optionFilterProp: "label" }} options={catalog.map(p => ({ value: p.code, label: `${p.group} · ${p.label}` }))} /></Form.Item>
           <Button type="primary" htmlType="submit" loading={pending}>保存权限</Button>
         </Form>
         <Typography.Title level={4}>数据范围</Typography.Title>
         {selected.scopeState === 'UNCONFIGURED' && <Alert type="warning" title="指定范围尚未配置，不授予业务数据访问" />}
-        {canConfigureScopes ? <Form name="role-scope" form={scopeForm} layout="vertical" disabled={pending} onFinish={v => void save(`/api/v1/iam/roles/${selected.id}/data-scope`, 'PUT', {
+        {canConfigureScopes ? <Form name="role-scope" scrollToFirstError={true} onValuesChange={() => changed('数据范围')} form={scopeForm} layout="vertical" disabled={pending} onFinish={v => void save(`/api/v1/iam/roles/${selected.id}/data-scope`, 'PUT', {
           expectedVersion: selected.version, scope: { type: v.type, orgIds: v.type === 'SPECIFIED_ORG' ? v.orgIds : [], companyIds: v.type === 'SPECIFIED_COMPANY' ? v.companyIds : [], warehouseMode: 'NONE', warehouseIds: [] },
         })}>
           <Form.Item label="主体范围" name="type" rules={[{ required: true }]}><Select aria-label="主体范围" options={Object.entries(scopeLabels).map(([value, label]) => ({ value, label }))} onChange={() => scopeForm.setFieldsValue({ orgIds: [], companyIds: [] })} /></Form.Item>
-          {scopeType === 'SPECIFIED_ORG' && <Form.Item label="指定组织子树" name="orgIds" rules={[{ required: true, type: 'array', min: 1, max: 200 }]}><Select aria-label="指定组织子树" mode="multiple" optionFilterProp="label" options={orgOptions} /></Form.Item>}
-          {scopeType === 'SPECIFIED_COMPANY' && <Form.Item label="指定公司" name="companyIds" rules={[{ required: true, type: 'array', min: 1, max: 200 }]}><Select aria-label="指定公司" mode="multiple" optionFilterProp="label" options={orgOptions.filter(o => o.type === 'COMPANY')} /></Form.Item>}
+          {scopeType === 'SPECIFIED_ORG' && <Form.Item label="指定组织子树" name="orgIds" rules={[{ required: true, type: 'array', min: 1, max: 200 }]}><Select aria-label="指定组织子树" mode="multiple" maxTagCount="responsive" showSearch={{ optionFilterProp: "label" }} options={orgOptions} /></Form.Item>}
+          {scopeType === 'SPECIFIED_COMPANY' && <Form.Item label="指定公司" name="companyIds" rules={[{ required: true, type: 'array', min: 1, max: 200 }]}><Select aria-label="指定公司" mode="multiple" maxTagCount="responsive" showSearch={{ optionFilterProp: "label" }} options={orgOptions.filter(o => o.type === 'COMPANY')} /></Form.Item>}
           <Button htmlType="submit" loading={pending}>保存数据范围</Button>
         </Form> : <Typography.Paragraph type="secondary">配置数据范围还需要组织查询权限。</Typography.Paragraph>}
         <Typography.Paragraph type="secondary" style={{ marginTop: 24 }}>同一权限下各角色范围合并；仓库范围仍为空，须在仓库授权阶段配置。受保护角色不可在此维护。</Typography.Paragraph>
